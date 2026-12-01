@@ -32,11 +32,9 @@ test("dynamic targets use real confirmed levels, vary with the market and never 
     p = structureLevels(points(q), "buy", q.at(-1).price);
   assert.equal(p.reason, "ready");
   assert.deepEqual(p.decision.targets, [4041.95, 4049.95, 4064.95]);
-  assert.equal(p.decision.stop, 4020.9);
-  assert.equal(p.decision.levelsBasis.baseStop, 4026.95);
-  assert.equal(p.decision.levelsBasis.stopDistanceMultiplier, 2);
-  assert.equal(p.decision.levelsBasis.firstRewardRisk, 0.73966942);
-  assert.equal(p.decision.levelsBasis.baseFirstRewardRisk, 1.47933884);
+  assert.equal(p.decision.stop, 4026.95);
+  assert.equal(p.decision.levelsBasis.method, "confirmed-sampled-pivots-v1");
+  assert.equal(p.decision.levelsBasis.firstRewardRisk, 1.47933884);
   assert.equal(p.decision.levelsBasis.stopSwing.price, 4027);
   assert.deepEqual(
     p.decision.levelsBasis.targetSwings.map((x) => x.price),
@@ -81,10 +79,7 @@ test("confirmed pivots require both right-hand completed minutes and ignore brok
     goldDecision([...q, future], q.at(-1)),
     goldDecision(q, q.at(-1)),
   );
-  assert.equal(
-    GOLD_STRATEGY.id,
-    "sampled-m15-8-21-m1-breakout-20-rolling5h-v2",
-  );
+  assert.equal(GOLD_STRATEGY.id, "sampled-m15-8-21-m1-pullback-structure-v4");
   for (const p of original.decision.levelsBasis.targetSwings)
     assert(p.confirmedAt <= end);
 });
@@ -143,7 +138,7 @@ test("PostgreSQL independently derives identical levels and evidence across dire
   );
 });
 
-test("both directions double the support/resistance stop distance while retaining targets and the original opportunity filter", () => {
+test("both directions use single October 30 support/resistance stop distance and require >= 1.2 reward/risk", () => {
   for (const reverse of [false, true]) {
     const q = history({ reverse });
     const d = structureLevels(
@@ -152,20 +147,12 @@ test("both directions double the support/resistance stop distance while retainin
       q.at(-1).price,
     ).decision;
     const b = d.levelsBasis;
-    assert(
-      Math.abs(
-        Math.abs(d.entry - d.stop) - 2 * Math.abs(d.entry - b.baseStop),
-      ) < 0.011,
-    );
+    assert.equal(b.method, "confirmed-sampled-pivots-v1");
     assert.equal(b.stopSwing.kind, reverse ? "high" : "low");
     assert.deepEqual(
       d.targets,
       reverse ? [4049.05, 4041.05, 4026.05] : [4041.95, 4049.95, 4064.95],
     );
-    assert(b.baseFirstRewardRisk >= 1.2);
-    assert(
-      b.firstRewardRisk < 1.2,
-      "Actual, reduced reward/risk must be reported honestly",
-    );
+    assert(b.firstRewardRisk >= 1.2);
   }
 });
