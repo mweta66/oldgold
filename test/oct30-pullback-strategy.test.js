@@ -254,3 +254,46 @@ test("Modified Oct 30 strategy rejects top-breakout spikes and executes pullback
     "confirmed-sampled-pivots-v1",
   );
 });
+
+test("Realistic multi-minute pullback into EMA21 zone fires even when M1 EMA9 temporarily dips below EMA21", async (t) => {
+  const end = Math.floor(Date.now() / MINUTE) * MINUTE;
+  const count = 481;
+  const quotes = [];
+  for (let i = 0; i < count; i++) {
+    const age = count - 1 - i;
+    let price = 4000 + i * 0.1;
+    if (age === 180) price = 4070;
+    else if (age === 140) price = 4062;
+    else if (age === 100) price = 4058;
+    else if (age === 25) price = 4042.5;
+    else if (age === 5) price = 4046.8;
+    else if (age === 4) price = 4045.8;
+    else if (age === 3) price = 4045.3;
+    else if (age === 2) price = 4045.1;
+    else if (age === 1) price = 4047.2;
+    else if (age === 0) price = 4047.3;
+    quotes.push({
+      at: end - age * MINUTE + 1000,
+      price: Number(price.toFixed(2)),
+    });
+  }
+  const latest = quotes.at(-1);
+  const jsPlan = goldDecision(quotes, latest);
+  assert.equal(jsPlan.reason, "ready");
+  assert.equal(jsPlan.decision.direction, "buy");
+
+  const db = await database(t);
+  for (const q of quotes) {
+    await db.query(
+      "insert into wg_market_quotes(quote_at,price) values($1,$2)",
+      [new Date(q.at).toISOString(), q.price],
+    );
+  }
+  const sqlPlan = (
+    await db.query("select wg_market_cloud_plan($1,$2) as plan", [
+      new Date(latest.at).toISOString(),
+      latest.price,
+    ])
+  ).rows[0].plan;
+  assert.deepEqual(sqlPlan, jsPlan);
+});
