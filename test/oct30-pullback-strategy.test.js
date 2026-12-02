@@ -297,3 +297,51 @@ test("Realistic multi-minute pullback into EMA21 zone fires even when M1 EMA9 te
   ).rows[0].plan;
   assert.deepEqual(sqlPlan, jsPlan);
 });
+
+test("structureLevels and SQL wg_market_structure skip micro-noise pivots under $1.50 risk", async (t) => {
+  const end = Math.floor(Date.now() / MINUTE) * MINUTE;
+  const quotes = buildPullbackHistory(end).map((q) => {
+    const age = Math.round((end - q.at + 1000) / MINUTE);
+    if (age === 6) return { ...q, price: 4048.2 };
+    if (age === 5) return { ...q, price: 4048.1 };
+    if (age === 4) return { ...q, price: 4047.8 };
+    if (age === 3) return { ...q, price: 4048.1 };
+    if (age === 2) return { ...q, price: 4048.3 };
+    if (age === 1) return { ...q, price: 4048.5 };
+    if (age === 0) return { ...q, price: 4048.4 };
+    return q;
+  });
+  const latest = quotes.at(-1);
+  const jsStruct = structureLevels(
+    quotes.slice(0, -1).map((x) => ({
+      time: Math.floor(x.at / MINUTE) * MINUTE,
+      price: x.price,
+    })),
+    "buy",
+    latest.price,
+  );
+  assert.equal(jsStruct.reason, "ready");
+  assert(
+    Math.abs(latest.price - jsStruct.decision.stop) >= 1.5,
+    `Stop must be >= $1.50 away, got ${latest.price - jsStruct.decision.stop}`,
+  );
+  assert(
+    Math.abs(jsStruct.decision.targets[0] - latest.price) >= 1.8,
+    "TP1 must satisfy >= 1.2 * min $1.50 risk",
+  );
+
+  const db = await database(t);
+  for (const q of quotes) {
+    await db.query(
+      "insert into wg_market_quotes(quote_at,price) values($1,$2)",
+      [new Date(q.at).toISOString(), q.price],
+    );
+  }
+  const sqlStruct = (
+    await db.query("select wg_market_structure($1,'buy',$2) as s", [
+      new Date(latest.at).toISOString(),
+      latest.price,
+    ])
+  ).rows[0].s;
+  assert.deepEqual(sqlStruct, jsStruct);
+});
