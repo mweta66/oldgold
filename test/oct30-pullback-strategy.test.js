@@ -345,3 +345,19 @@ test("structureLevels and SQL wg_market_structure skip micro-noise pivots under 
   ).rows[0].s;
   assert.deepEqual(sqlStruct, jsStruct);
 });
+
+test("wg_market_poll uses MT5 only and never calls gold-api when strict_mt5 is true", async (t) => {
+  const db = await database(t);
+  await db.query("update wg_mt5_source set strict_mt5=true where id=1");
+  await db.query("select wg_market_poll()");
+  const reqs = (await db.query("select url from net.requests")).rows;
+  assert.equal(
+    reqs.filter((r) => String(r.url).includes("gold-api.com")).length,
+    0,
+  );
+  const state = (
+    await db.query("select reason, last_error from wg_market_state where id=1")
+  ).rows[0];
+  assert.equal(state.reason, "awaiting_mt5");
+  assert.equal(state.last_error, "MT5_OFFLINE");
+});
