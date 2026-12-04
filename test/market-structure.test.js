@@ -79,7 +79,10 @@ test("confirmed pivots require both right-hand completed minutes and ignore brok
     goldDecision([...q, future], q.at(-1)),
     goldDecision(q, q.at(-1)),
   );
-  assert.equal(GOLD_STRATEGY.id, "sampled-m15-8-21-m1-pullback-structure-v4");
+  assert.equal(
+    GOLD_STRATEGY.id,
+    "sampled-m15-8-21-m1-breakout-20-rolling5h-v2",
+  );
   for (const p of original.decision.levelsBasis.targetSwings)
     assert(p.confirmedAt <= end);
 });
